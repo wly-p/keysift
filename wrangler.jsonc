@@ -1,0 +1,6 @@
+{
+  // Cloudflare Workers 靜態網站：只提供 dist，沒有後端程式
+  "name": "keysift",
+  "compatibility_date": "2026-12-24",
+  "assets": { "directory": "./dist" }
+}

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "name": "訂單匯出",
+  "recordPath": "orders[]",
+  "fields": [
+    { "path": "id", "as": "order_id" },
+    { "path": "user.email", "as": "email", "mask": { "type": "alias", "group": "user" } },
+    { "path": "user.phone", "as": "phone", "mask": { "type": "partial", "keepLast": 3 } },
+    { "path": "items[].sku", "as": "skus" },
+    { "path": "note", "as": "note" }
+  ],
+  "output": { "format": "csv", "shape": "flat", "bom": true }
+}

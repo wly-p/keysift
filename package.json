@@ -1,0 +1,30 @@
+{
+  "name": "keysift",
+  "private": true,
+  "license": "MIT",
+  "version": "0.1.0",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "start": "npm run build && vite preview --port 4173 --strictPort",
+    "test": "vitest run",
+    "generate": "node fixtures/generate.ts",
+    "bench": "node fixtures/bench.ts"
+  },
+  "dependencies": {
+    "@streamparser/json": "0.0.26",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}
