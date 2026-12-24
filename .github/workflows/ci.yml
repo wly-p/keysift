@@ -1,0 +1,76 @@
+# PR 到 release：先檢查版號的 tag 是否已存在，再跑測試。這裡是唯一的關卡，沒過不能合併
+# 合併到 release：只打 tag。網站由 Cloudflare 看 release 分支部署
+name: CI
+on:
+  push:
+    branches: [master, release]
+  pull_request:
+    types: [opened, synchronize, reopened, edited] # edited：改了 PR 的目標分支也要重新檢查
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: 版號
+    if: github.event_name == 'pull_request' && github.base_ref == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 檢查 tag 是否已存在
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::package.json 的版號格式不對，應該像 1.2.3"
+            exit 1
+          fi
+          # 列出相符的 tag；查詢失敗時這一步會直接失敗，不會誤判成不存在
+          found="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version" --jq '.[].ref')"
+          if grep -qxF "refs/tags/v$version" <<< "$found"; then
+            echo "::error::v$version 已經發布過，請先升 package.json 的版號"
+            exit 1
+          fi
+          echo "v$version 可以使用"
+
+  test:
+    name: 測試
+    needs: version
+    # 版號沒過就不跑；不需要檢查版號時（master）照常跑
+    if: ${{ !cancelled() && needs.version.result != 'failure' && github.ref != 'refs/heads/release' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run build
+
+  tag:
+    name: 打 tag
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # 只有這個工作可以寫入，用來建立 tag
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 建立 tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" --silent
+          echo "已建立 $tag"
