@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Line, View } from '../core/view.ts';
 import { indexAt, isScalar, pieces, rawPieces, readRaw, wrap, type Hit, type Piece, type Raw } from './find.ts';
-import { t } from './settings.ts';
+import { narrow, t } from './settings.ts';
 import { Virtual } from './Virtual.tsx';
 
 interface Common {
@@ -31,16 +31,18 @@ const canFilter = (l: Line) => l.key !== null && l.key !== '' && !l.cut && l.pat
 
 export function TidyView({ view, off, picked, lit, hits, now, replacing, onPick, onFilter }: Common & { view: View }) {
   const { lines } = view;
+  // 手機上每行高一點，才不容易點錯
+  const [row, edge, step] = narrow.matches ? [40, 16, 16] : [29, 24, 20];
   const byLine = useHits(hits);
   return (
-    <Virtual className="json" label={t('JSON 內容', 'JSON content')} row={29} count={lines.length} target={now ? now.line : -1} token={now} render={(n) => {
+    <Virtual className="json" label={t('JSON 內容', 'JSON content')} row={row} count={lines.length} target={now ? now.line : -1} token={now} render={(n) => {
       const l = lines[n]!, gone = off[n] !== 0;
       const on = l.pick !== null && picked.has(l.pick);
       const key = l.key === null ? null : draw(pieces(l.key, byLine.get(n + 'k'), now, false, false));
       const quote = l.type === 'string' ? '"' : '';
       const value = isScalar(l) ? <>{quote}{draw(pieces(l.text, byLine.get(n + 'v'), now, replacing, l.type === 'string'))}{l.cut && '…'}{quote}</> : l.text;
       return (
-        <div key={n} className={gone ? 'line gone' : lit[n] ? 'line on' : 'line'} style={{ paddingLeft: 24 + l.depth * 20 }}>
+        <div key={n} className={gone ? 'line gone' : lit[n] ? 'line on' : 'line'} style={{ paddingLeft: edge + l.depth * step }}>
           {key !== null && (canPick(l)
             ? <button className="key" aria-pressed={on} title={l.pick!} onClick={() => onPick(l.pick!)}>{key}</button>
             : <span className="soft">{l.key === '' ? '""' : key}</span>)}

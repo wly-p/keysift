@@ -7,7 +7,7 @@ import type { FieldRule, Recipe } from '../core/recipe.ts';
 import { both } from '../core/text.ts';
 import { Num } from '../core/value.ts';
 import type { PathRow } from '../worker/protocol.ts';
-import { say, t } from './settings.ts';
+import { narrow, say, t } from './settings.ts';
 import { Two } from './Two.tsx';
 import { isLeaf } from './Where.tsx';
 import { Virtual } from './Virtual.tsx';
@@ -129,7 +129,7 @@ export function Result({ shot, fields, rows, unit, canon, onChange, onRemove }: 
   const toggle = (path: string, at: number) => setOpen(open?.path === path && open.at === at ? null : { path, at });
 
   if (plan.csv) {
-    if (!plan.group) return <p className="hint">{t('點左邊亮色的 key，結果會馬上出現在這裡。', 'Click a highlighted key on the left and the result appears here.')}</p>;
+    if (!plan.group) return <p className="hint">{narrow.matches ? t('到「原始資料」點 key，結果會出現在這裡。', 'Pick keys in Source and the result appears here.') : t('點左邊亮色的 key，結果會馬上出現在這裡。', 'Click a highlighted key on the left and the result appears here.')}</p>;
     const picks = plan.group.picks;
     return (
       <div className="table" tabIndex={0} role="region" aria-label={t('結果表格', 'Result table')}>

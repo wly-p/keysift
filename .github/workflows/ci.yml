@@ -1,5 +1,5 @@
 # PR 到 release：先檢查版號的 tag 是否已存在，再跑測試。這裡是唯一的關卡，沒過不能合併
-# 合併到 release：只打 tag。網站由 Cloudflare 看 release 分支部署
+# 合併到 release：只打 tag 並建立 GitHub Release。網站由 Cloudflare 看 release 分支部署
 name: CI
 on:
   push:
@@ -56,21 +56,23 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  tag:
-    name: 打 tag
+  release:
+    name: 打 tag 並建立 Release
     if: github.event_name == 'push' && github.ref == 'refs/heads/release'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: write # 只有這個工作可以寫入，用來建立 tag
+      contents: write # 只有這個工作可以寫入，用來建立 tag 與 Release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0 # 要有舊的 tag 才能列出這一版的 commit
           persist-credentials: false
-      - name: 建立 tag
+      - name: 建立 tag 與 Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="v$(node -p "require('./package.json').version")"
-          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" --silent
-          echo "已建立 $tag"
+          last="$(git describe --tags --abbrev=0 --match 'v*' 2> /dev/null || true)"
+          git log --no-merges --reverse --format='- %s' "${last:+$last..}HEAD" > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --notes-file "$RUNNER_TEMP/notes.md"

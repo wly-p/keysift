@@ -9,7 +9,10 @@ const headers = Object.fromEntries(
     .map((line) => /^\s+([\w-]+):\s*(.+)$/.exec(line)).filter((m) => m !== null).map((m) => [m[1]!, m[2]!]),
 );
 
+const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
+
 export default defineConfig({
+  define: { __VERSION__: JSON.stringify(version) },
   plugins: [react()],
   worker: { format: 'es' },
   server: { host: '127.0.0.1' },

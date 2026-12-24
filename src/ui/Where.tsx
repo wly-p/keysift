@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { PathRow } from '../worker/protocol.ts';
 import { both, type Text } from '../core/text.ts';
-import { say, t } from './settings.ts';
+import { narrow, say, t } from './settings.ts';
 import { lex, literal, suggest, wherePath } from '../core/where.ts';
 
 const SEEN = both('出現過的值', 'seen in the data');
@@ -18,7 +18,7 @@ export function Where({ query, problem, rows, onChange }: { query: string; probl
   const early = focus && (tips.length > 0 || /還沒打完|少了|後面要接/.test(problem?.zh ?? ''));
   const failed = !!problem && !early;
   const eg = rows.find((r) => isLeaf(r) && r.values.length && r.segs.some((s) => s.t === 'elem')) ?? rows.find((r) => isLeaf(r) && r.values.length);
-  const example = eg ? `${t('，例如 ', ', e.g. ')}${wherePath(eg.segs)} = ${NUMERIC.test(eg.values[0]!.type) ? eg.values[0]!.text : literal('string', eg.values[0]!.text.slice(0, 12))}` : '';
+  const example = eg && !narrow.matches ? `${t('，例如 ', ', e.g. ')}${wherePath(eg.segs)} = ${NUMERIC.test(eg.values[0]!.type) ? eg.values[0]!.text : literal('string', eg.values[0]!.text.slice(0, 12))}` : '';
   const put = (q: string) => { setAt(0); onChange(q); };
   const now = Math.min(at, tips.length - 1);
   return (
