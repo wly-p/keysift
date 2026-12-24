@@ -10,6 +10,7 @@ import { UNITS } from '../core/writers.ts';
 import { Cancelled, request, WorkerError, type Job } from '../worker/client.ts';
 import type { Preview } from '../core/preview.ts';
 import type { OpenResult } from '../worker/protocol.ts';
+import { copyLater, copyNow } from './copy.ts';
 import { findAll, hiddenLines, litLines, type Hit } from './find.ts';
 import { GLOBE, MOON, RAW, SUN, SWAP, TIDY, TRASH } from './icons.tsx';
 import { RawView, TidyView } from './JsonView.tsx';
@@ -64,21 +65,6 @@ function download(blob: Blob, name: string) {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
-}
-
-/** 有些瀏覽器會擋 clipboard API，改用選取後複製 */
-async function copyText(text: string) {
-  try { await navigator.clipboard.writeText(text); return; } catch { /* 往下改用備援 */ }
-  const focused = document.activeElement as HTMLElement | null;
-  const area = document.createElement('textarea');
-  area.value = text;
-  area.className = 'offscreen';
-  document.body.append(area);
-  area.select();
-  const ok = document.execCommand('copy');
-  area.remove();
-  focused?.focus();
-  if (!ok) throw new Error('copy');
 }
 
 /** 顯示按下去會變成的樣子 */
@@ -395,20 +381,33 @@ export function App() {
     if (r.formulaCells) notes.push(both(`${num(r.formulaCells)} 格以 = + - @ 開頭${output.escapeFormula ? "，已加上 '" : '，試算表可能當成公式'}`, `${some(r.formulaCells, 'cell')} starting with = + - @${output.escapeFormula ? ", ' was added" : ' may be read as formulas by spreadsheets'}`));
     setNotice(both(notes.map((n) => n.zh).join('；'), notes.map((n) => n.en).join('; ')));
   }
+  /** 被瀏覽器擋下時留著內容，再按一次就能直接複製 */
+  const held = useRef<{ key: string; blob: Blob; text: string; notice: Text } | null>(null);
   async function doCopy() {
     if (!doc) return;
-    // 剪貼簿內容不需要 BOM 與結尾的換行
-    const r = await track(both('複製', 'Copying'), doc.blob.size, (p) => request('export', { recipe: { ...recipe, output: { ...output, bom: false } }, handle: null }, p));
-    if (!r) return;
-    try {
-      await copyText((await r.blob!.text()).replace(/\r?\n$/, ''));
-      setNotice(done(both('已複製', 'Copied'), r));
-    } catch {
-      setProblem({ message: both('瀏覽器不允許寫入剪貼簿，請改用匯出檔案', 'The browser blocked clipboard access. Export a file instead') });
+    const key = JSON.stringify(recipe), kept = held.current;
+    held.current = null;
+    if (kept && kept.key === key && kept.blob === doc.blob) {
+      setProblem(null);
+      try { await copyNow(kept.text); setNotice(kept.notice); } catch {
+        setProblem({ message: both('瀏覽器不允許寫入剪貼簿，請改用匯出檔案', 'The browser blocked clipboard access. Export a file instead') });
+      }
+      return;
     }
+    // 剪貼簿內容不需要 BOM 與結尾的換行
+    const job = track(both('複製', 'Copying'), doc.blob.size, (p) => request('export', { recipe: { ...recipe, output: { ...output, bom: false } }, handle: null }, p));
+    const text = job.then(async (r) => { if (!r) throw new Cancelled(); return (await r.blob!.text()).replace(/\r?\n$/, ''); });
+    const copied = copyLater(text).then(() => true, () => false); // 這行之前不可以有 await
+    const r = await job;
+    if (!r) return;
+    const notice = done(both('已複製', 'Copied'), r);
+    if (await copied) { setNotice(notice); return; }
+    held.current = { key, blob: doc.blob, text: await text, notice };
+    setProblem({ message: both('瀏覽器擋下了這次複製。內容已準備好，請再按一次複製', 'The browser blocked this copy. The result is ready, so press copy again') });
   }
   // 設定改變後，「已複製」就不再成立
   useEffect(() => setNotice(null), [previewKey, output.indent]);
+  useEffect(() => { held.current = null; }, [previewKey, output.indent, doc]);
 
   const hint = replacing ? (where.length ? both('只取代值，而且只改目前條件內的資料', 'Replaces values only, within the current condition') : both('只取代值；要改 key 的名稱請點右邊的 key', 'Replaces values only. To rename a key, click it on the right'))
     : dims ? both('點 key 加入結果，變暗的是不符合條件的', 'Click a key to add it. Shaded parts don’t match') : both('點 key 加入結果，點值加入條件', 'Click a key to add it, a value to filter by it');
