@@ -1,0 +1,54 @@
+# PR 到 release 的檢查，也是上線前唯一的關卡：先檢查版號的 tag 是否已存在，再跑測試。
+# 「版號」和「測試」是 release 分支規則指定的名稱，改名要一起改規則。
+# 其他檔案不要用這兩個名稱：GitHub 把「略過」當成通過，同名的略過結果可能蓋掉這裡的失敗。
+name: 發布檢查
+on:
+  pull_request:
+    branches: [release]
+    types: [opened, synchronize, reopened, edited] # edited：把 PR 的目標改成 release 時也要檢查
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: 版號
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 檢查 tag 是否已存在
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::package.json 的版號格式不對，應該像 1.2.3"
+            exit 1
+          fi
+          # 列出相符的 tag；查詢失敗時這一步會直接失敗，不會誤判成不存在
+          found="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version" --jq '.[].ref')"
+          if grep -qxF "refs/tags/v$version" <<< "$found"; then
+            echo "::error::v$version 已經發布過，請先升 package.json 的版號"
+            exit 1
+          fi
+          echo "v$version 可以使用"
+
+  test:
+    name: 測試
+    needs: version # 版號沒過就不跑
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run build
