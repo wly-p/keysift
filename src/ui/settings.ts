@@ -19,6 +19,11 @@ export function setLanguage(next: Lang) { lang = next; save('keysift.lang', next
 export const t = (zh: string, en: string) => (lang === 'zh' ? zh : en);
 export const say = (x: Text | string) => (typeof x === 'string' ? x : x[lang]);
 
+/** 窄螢幕一次只顯示一邊；寬度要和 style.css 的 @media 一致 */
+export const narrow = matchMedia('(max-width: 999px)');
+/** 用手指操作的裝置 */
+export const touch = matchMedia('(pointer: coarse)');
+
 export const systemDark = matchMedia('(prefers-color-scheme: dark)');
 const system = (): Theme => (systemDark.matches ? 'dark' : 'light');
 export const theme = (): Theme => (root.dataset.theme as Theme | undefined) ?? system();

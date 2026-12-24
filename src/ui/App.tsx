@@ -15,9 +15,12 @@ import { findAll, hiddenLines, litLines, type Hit } from './find.ts';
 import { GLOBE, MOON, RAW, SUN, SWAP, TIDY, TRASH } from './icons.tsx';
 import { RawView, TidyView } from './JsonView.tsx';
 import { Result, useAway, type Shot } from './Result.tsx';
-import { language, say, setLanguage, setTheme, systemDark, t, theme } from './settings.ts';
+import { language, narrow, say, setLanguage, setTheme, systemDark, t, theme, touch } from './settings.ts';
 import { Two } from './Two.tsx';
 import { Where } from './Where.tsx';
+
+declare const __VERSION__: string;
+const RELEASES = 'https://github.com/wly-p/keysift/releases';
 
 interface Problem { message: Text; context?: string }
 interface Busy { label: Text; bytes: number; total: number; cancel(): void }
@@ -76,7 +79,11 @@ function Tool({ name, className = 'ico', ...rest }: { name: string } & ButtonHTM
 export function App() {
   // 語言與深淺色存在 settings.ts，改變時整頁重畫
   const [, repaint] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => { systemDark.addEventListener('change', repaint); return () => systemDark.removeEventListener('change', repaint); }, []);
+  useEffect(() => {
+    const watched = [systemDark, narrow, touch];
+    for (const m of watched) m.addEventListener('change', repaint);
+    return () => { for (const m of watched) m.removeEventListener('change', repaint); };
+  }, []);
   const dark = theme() === 'dark', otherTheme = dark ? t('切換成淺色', 'Switch to light') : t('切換成深色', 'Switch to dark');
   const [doc, setDoc] = useState<Doc | null>(null);
   const [info, setInfo] = useState<OpenResult | null>(null);
@@ -103,6 +110,8 @@ export function App() {
   const [slow, setSlow] = useState(false);
   const [previewProblem, setPreviewProblem] = useState<Problem | null>(null);
   const [menu, setMenu] = useState<'indent' | 'export' | null>(null);
+  /** 窄螢幕目前看哪一邊；寬螢幕兩邊都顯示 */
+  const [side, setSide] = useState<'source' | 'result'>('source');
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const turn = useRef(0);
@@ -186,6 +195,7 @@ export function App() {
     setTip(null);
     setNotice(null);
     setDraft('');
+    setSide('source');
   }
   function restore() {
     const w = cleared!;
@@ -350,6 +360,20 @@ export function App() {
     return both(each.map(({ b, n }) => `${b} ${n.zh}`).join('、'), each.map(({ b, n }) => `${b} ${n.en}`).join(', '));
   })();
   lastStatus.current = status;
+  /** 手機分頁上的筆數。條件還在算時先維持上一次的 */
+  const lastBadge = useRef('');
+  const badge = ((): string => {
+    if (!info || (!fields.length && !where.length)) return '';
+    if (!shot || (shot.recipe !== recipe && shot.recipe.where !== good)) return lastBadge.current;
+    const count = (kept: number, seen: number) => `${num(kept)}/${num(seen)}${complete ? '' : '+'}`;
+    if (group) { const { kept, seen } = shot.preview.rows; return where.length ? count(kept, seen) : num(total(group.base) || seen); }
+    const bases = used.length ? used : [...new Set(picks.map((p) => baseOf(p.segs)))].filter(Boolean);
+    // 選到好幾份清單或不在清單裡的 key 時，沒有單一的筆數，只標示有變化
+    if (bases.length !== 1) return '✓';
+    const c = countOf(bases[0]!);
+    return filtered(bases[0]!) && c ? count(c.kept, c.seen) : num(total(bases[0]!));
+  })();
+  lastBadge.current = badge;
   const entire = !!info && !fields.length && !isCsv;
   const skipped = !fields.length && !used.length ? '' : used.length > 1
     ? t(`條件同時用到 ${used.join(' 和 ')}，這是兩份不同的清單，無法一起比對，所以目前沒有過濾`, `The condition uses ${used.join(' and ')}. These are separate lists and can’t be matched together, so nothing is filtered`)
@@ -409,7 +433,7 @@ export function App() {
   useEffect(() => setNotice(null), [previewKey, output.indent]);
   useEffect(() => { held.current = null; }, [previewKey, output.indent, doc]);
 
-  const hint = replacing ? (where.length ? both('只取代值，而且只改目前條件內的資料', 'Replaces values only, within the current condition') : both('只取代值；要改 key 的名稱請點右邊的 key', 'Replaces values only. To rename a key, click it on the right'))
+  const hint = replacing ? (where.length ? both('只取代值，而且只改目前條件內的資料', 'Replaces values only, within the current condition') : narrow.matches ? both('只取代值；要改 key 的名稱請到「結果」點 key', 'Replaces values only. To rename a key, tap it in Result') : both('只取代值；要改 key 的名稱請點右邊的 key', 'Replaces values only. To rename a key, click it on the right'))
     : dims ? both('點 key 加入結果，變暗的是不符合條件的', 'Click a key to add it. Shaded parts don’t match') : both('點 key 加入結果，點值加入條件', 'Click a key to add it, a value to filter by it');
   const lit = useMemo(() => litLines(lines, picked), [lines, picked]);
   const common = { picked, lit, hits, now: hits[at], replacing, onPick: togglePath, onFilter: addFilter };
@@ -419,9 +443,18 @@ export function App() {
   const inEn = [list, kept?.en].filter(Boolean).join(', ');
   const copyLabel = both(['複製', list, kept?.zh, kind].filter(Boolean).join(' '), `Copy ${kind}${inEn && ` (${inEn})`}`);
 
+  const showing = info ? side : 'source';
+  const progress = busy && (
+    <span className="progress" role="status">
+      <Two {...busy.label} /> <progress max={busy.total || 1} value={busy.bytes} /> <i>{Math.min(100, Math.floor((busy.bytes / (busy.total || 1)) * 100))}%</i>
+      <button onClick={busy.cancel}><Two zh="取消" en="Cancel" /></button>
+    </span>
+  );
+  const problemText = problem && <><b>{say(problem.message)}</b> {problem.context && <code>{problem.context}</code>}</>;
+
   return (
     <div
-      className={`app${dragging ? ' dragging' : ''}`}
+      className={`app show-${showing}${info ? '' : ' empty'}${dragging ? ' dragging' : ''}`}
       onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) setDragging(false); }}
       onDrop={(e) => { e.preventDefault(); setDragging(false); const f = e.dataTransfer.files[0]; if (f) void loadFile(f); }}
@@ -430,7 +463,7 @@ export function App() {
 
       <section className="left" aria-label="JSON">
         <header>
-          <h1>KeySift</h1>
+          <a className="name" href={RELEASES} target="_blank" rel="noreferrer" title={t('看每一版改了什麼', 'See what changed in each version')}><h1>KeySift</h1><span>v{__VERSION__}</span></a>
           {doc && !doc.pasted && <span className="file" title={doc.name}>{doc.name}{t('・', ' · ')}{size(doc.blob.size)}</span>}
           <div className="tools">
             {info && (
@@ -474,29 +507,24 @@ export function App() {
           )}
         </div>
         {later.length > 0 && (
-          <div className="later"><Two zh="左邊沒顯示到，但檔案裡有：" en="Not shown on the left, but in the file:" />
+          <div className="later">{narrow.matches ? <Two zh="上面沒顯示到，但檔案裡有：" en="Not shown here, but in the file:" /> : <Two zh="左邊沒顯示到，但檔案裡有：" en="Not shown on the left, but in the file:" />}
             {later.map((r) => <button key={r.path} aria-pressed={picked.has(r.path)} onClick={() => togglePath(r.path)}>{r.path}</button>)}
           </div>
         )}
         <div className="tip">
-          {busy ? (
-            <span className="progress" role="status">
-              <Two {...busy.label} /> <progress max={busy.total || 1} value={busy.bytes} /> <i>{Math.min(100, Math.floor((busy.bytes / (busy.total || 1)) * 100))}%</i>
-              <button onClick={busy.cancel}><Two zh="取消" en="Cancel" /></button>
-            </span>
-          ) : <span role="status">{info ? <Two wrap {...(tip ?? hint)} /> : cleared ? <Two zh="已清除" en="Cleared" /> : ''}</span>}
+          {progress ?? <span role="status">{info ? <Two wrap {...(tip ?? hint)} /> : cleared ? <Two zh="已清除" en="Cleared" /> : ''}</span>}
           {!info && cleared && <button className="link" onClick={restore}><Two zh="復原" en="Undo" /></button>}
           {info && past.length > 0 && <button className="link" disabled={working} onClick={() => void undo()}><Two zh="復原取代" en="Undo replace" /></button>}
         </div>
-        {info && problem && <p className="bar" role="alert"><b>{say(problem.message)}</b> {problem.context && <code>{problem.context}</code>}</p>}
+        {info && problem && <p className="bar" role="alert">{problemText}</p>}
         {!info ? (
           <div className="paste">
-            <textarea id="paste" autoFocus spellCheck={false} aria-label={t('貼上 JSON', 'Paste JSON')} value={draft} onChange={(e) => edit(e.target.value)} placeholder={t(`在這裡按 ${PASTE_KEY}，也可以把檔案拖進來`, `Press ${PASTE_KEY} here, or drop a file`)} />
+            <textarea id="paste" autoFocus={!touch.matches} spellCheck={false} aria-label={t('貼上 JSON', 'Paste JSON')} value={draft} onChange={(e) => edit(e.target.value)} placeholder={touch.matches ? t('長按這裡，貼上 JSON', 'Long-press here to paste JSON') : t(`在這裡按 ${PASTE_KEY}，也可以把檔案拖進來`, `Press ${PASTE_KEY} here, or drop a file`)} />
             {problem && <p className="bad" role="alert">{say(problem.message)} {problem.context && <code>{problem.context}</code>}</p>}
             <div className="row">
               <button onClick={() => fileInput.current!.click()}><Two zh="選擇檔案" en="Choose file" /></button>
               <button className="link" onClick={() => void loadText(t(SAMPLE, SAMPLE_EN))}><Two zh="改用範例" en="Try a sample" /></button>
-              <span>{t('支援 JSON 與 JSONL，內容只在這台電腦上處理', 'JSON and JSONL. Everything stays on this computer')}</span>
+              <span>{t('支援 JSON 與 JSONL，內容只在這台裝置上處理', 'JSON and JSONL. Everything stays on this device')}</span>
             </div>
           </div>
         ) : asIs ? <RawView view={info.view} blob={doc!.blob} off={off} {...common} /> : <TidyView view={info.view} off={off} {...common} />}
@@ -514,7 +542,7 @@ export function App() {
                 <button aria-pressed={!nested} title={'{ "user_id": 7 }'} onClick={() => setOutput({ ...output, shape: 'flat' })}><Two zh="攤平" en="Flat" /></button>
               </div>
               <div className="holder" data-pop="opt">
-                <button className="indent" aria-expanded={menu === 'indent'} onClick={() => setMenu(menu === 'indent' ? null : 'indent')}><Two zh={<>縮排 <b>{unit.zh}</b></>} en={<>Indent <b>{unit.en}</b></>} /> <span aria-hidden="true">▾</span></button>
+                <button className="indent" aria-expanded={menu === 'indent'} aria-label={t(`縮排：${unit.zh}`, `Indent: ${unit.en}`)} onClick={() => setMenu(menu === 'indent' ? null : 'indent')}>{narrow.matches ? <Two zh={<b>{unit.zh}</b>} en={<b>{unit.en.replace('spaces', 'sp')}</b>} /> : <Two zh={<>縮排 <b>{unit.zh}</b></>} en={<>Indent <b>{unit.en}</b></>} />} <span aria-hidden="true">▾</span></button>
                 {menu === 'indent' && (
                   <div className="pop options">
                     {INDENTS.map(([v, , label]) => <button key={v} className="item" aria-pressed={output.indent === v} onClick={() => { setOutput({ ...output, indent: v }); setMenu(null); }}><i>{output.indent === v ? '✓' : ''}</i><span>{say(label)}</span></button>)}
@@ -550,6 +578,8 @@ export function App() {
               onChange={(path, patch) => setChosen(selection.own(chosen, path).map((f) => (f.path === path ? { ...f, ...patch } : f)))} />
           : <div className="out" />}
         <footer>
+          {/* 左邊的進度與錯誤，窄螢幕停在「結果」時看不到，所以這裡也顯示 */}
+          {info && (progress || problem) && <div className="echo">{progress}{problem && <p role="alert">{problemText}</p>}</div>}
           {fields.some((f) => f.mask) && <p>{t('脫敏只處理有設定的 key，其他內容（例如備註）可能仍有個資，請自己檢查。', 'Only the keys you set are masked. Other content, such as notes, may still contain personal data. Please check it yourself.')}</p>}
           {notice && <p role="status"><b>{say(notice)}</b></p>}
           <div className="row">
@@ -580,6 +610,11 @@ export function App() {
           </div>
         </footer>
       </section>
+
+      <nav className="sides" aria-label={t('切換畫面', 'Switch view')}>
+        <button aria-pressed={showing === 'source'} onClick={() => setSide('source')}>{t('原始資料', 'Source')}</button>
+        <button aria-pressed={showing === 'result'} disabled={!info} onClick={() => setSide('result')}>{t('結果', 'Result')}{badge && <span className="badge">{badge}</span>}</button>
+      </nav>
     </div>
   );
 }

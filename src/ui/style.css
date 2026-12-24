@@ -23,6 +23,7 @@ h1, p { margin: 0; } code { font-family: var(--mono); } hr { border: 0; border-t
 .left .link { color: var(--mint); }
 .left input { min-width: 0; min-height: 42px; border: 0; border-radius: 8px; background: var(--dark2); padding: 0 14px; } .left ::placeholder { color: var(--soft); opacity: 1; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 24px 8px; min-height: 66px; } h1 { font-size: 18px; }
+.name { display: flex; flex-direction: column; justify-content: center; min-height: 44px; color: inherit; text-decoration: none; } .name h1 { line-height: 22px; } .name span { font-size: 12px; line-height: 15px; color: var(--soft); font-variant-numeric: tabular-nums; } .name:hover span { text-decoration: underline; text-underline-offset: 2px; }
 .tools { margin-left: auto; display: flex; align-items: center; gap: 2px; } .sep { flex: none; width: 1px; height: 22px; margin: 0 6px; background: var(--dark3); }
 .left button.ico { display: grid; place-items: center; flex: none; width: 44px; border: 0; padding: 0; } .left button.quiet { color: var(--soft); }
 .left button.ico:not(:disabled):hover, .left .box button.flag:not(:disabled, [aria-pressed=true]):hover, .left button.ico[aria-expanded=true] { background: var(--dark3); color: var(--text); }
@@ -111,4 +112,28 @@ footer { flex: none; padding: 14px 24px; border-top: 1px solid var(--rule); } fo
 footer .row > button, footer .holder > button { min-height: 44px; border: 1px solid var(--edge); border-radius: 8px; background: var(--paper); padding: 0 14px; white-space: nowrap; }
 footer .row > .primary { flex: 1 1 150px; min-width: 0; border-color: var(--primary); background: var(--primary); color: #fff; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
 
-@media (max-width: 999px) { .app { flex-direction: column; height: auto; min-height: 100vh; } .left, .right { flex: none; } .left { height: 75vh; } .right { height: 100vh; } }
+.echo, .sides { display: none; }
+@media (pointer: coarse) { .tips p { display: none; } }
+
+/* 窄螢幕：一次只顯示一邊，底部切換。兩邊疊在同一格，切換時捲動位置不會跑掉 */
+@media (max-width: 999px) {
+  .app { height: 100vh; height: 100dvh; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
+  .left, .right { grid-area: 1 / 1; } .show-source .right, .show-result .left { visibility: hidden; }
+  .sides { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--edge); background: var(--bar); }
+  .sides button { min-width: 0; min-height: 56px; border: 0; background: transparent; padding: 0 8px; font-weight: 600; color: var(--grey); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .sides button[aria-pressed=true] { box-shadow: inset 0 3px var(--blue); color: var(--ink); }
+  .badge { margin-left: 8px; border-radius: 10px; padding: 2px 9px; background: var(--primary); color: #fff; font-size: 13px; font-variant-numeric: tabular-nums; }
+
+  header { gap: 0; padding: 8px 6px 4px 16px; min-height: 60px; } .tools { gap: 0; } .tools .sep { margin: 0 4px; } .looks { margin: 0; } .file { order: 1; flex: 1 0 100%; padding-right: 10px; }
+  .search { padding: 0 16px 4px; } .tip { min-height: 34px; padding: 0 16px 4px; } .empty .search, .empty .tip:not(:has(button)) { display: none; }
+  .later, .bar, .raw, .foot, .note, .status, .choose, .min { padding-left: 16px; padding-right: 16px; } .hint { padding: 32px 16px; }
+  .paste { padding: 0 16px 12px; }
+  /* 小於 16px 時，iPhone 點輸入框會自動放大整個畫面 */
+  .left input, .paste textarea, .editor > *, .menu input { font-size: 16px; }
+  .json .line { height: 40px; } .left .json .line .key { min-height: 36px; padding: 0 10px; margin-left: -10px; } .left .json .line .value { min-height: 36px; padding: 0 4px; margin: 0 -4px; }
+
+  .where { padding: 5px 4px 5px 16px; } .tabs { gap: 0 16px; padding: 0 16px; } .shape { gap: 8px; } .seg button { padding: 0 9px; } .indent { padding: 0 10px; }
+  .out .line { padding: 0 16px; } .menu { left: 12px; width: min(300px, calc(100vw - 32px)); } td:first-child, th:first-child > button { padding-left: 16px; }
+  footer { padding: 10px 16px; } footer .row { flex-wrap: nowrap; } footer .row > button, footer .holder > button { min-height: 48px; }
+  .echo { display: block; padding-bottom: 8px; font-size: 14px; } .echo > p { color: var(--red); } .echo code { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; } .echo button { min-height: 36px; border: 1px solid var(--edge); border-radius: 8px; background: transparent; padding: 0 12px; }
+}
+@media (max-width: 359px) { .tabs { gap: 0 12px; padding: 0 12px; } .shape { gap: 6px; } .seg button { padding: 0 7px; } .indent { gap: 4px; padding: 0 8px; } }
